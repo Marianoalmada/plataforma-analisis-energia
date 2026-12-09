@@ -298,9 +298,13 @@
         const { error } = await sb.auth.signInWithPassword({ email, password });
         btn.disabled = false; btn.textContent = 'Ingresar';
         if (error) {
-            errP.textContent = (error.message === 'Invalid login credentials')
-                ? 'Email o contraseña incorrectos, o el usuario no está habilitado por el administrador.'
-                : 'Error: ' + error.message;
+            if (error.message === 'Invalid login credentials') {
+                errP.textContent = 'Email o contraseña incorrectos, o el usuario no está habilitado por el administrador.';
+            } else if (/failed to fetch|networkerror|load failed/i.test(error.message || '')) {
+                errP.textContent = 'No se pudo conectar con el servidor de acceso. Suele ser el proyecto Supabase pausado: el administrador lo reanuda desde supabase.com/dashboard → proyecto → "Resume project".';
+            } else {
+                errP.textContent = 'Error: ' + error.message;
+            }
             errP.classList.remove('hidden');
             return;
         }

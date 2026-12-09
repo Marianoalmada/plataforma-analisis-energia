@@ -1,0 +1,62 @@
+# Keep-alive del proyecto Supabase (plataforma-energia).
+#
+# El plan free de Supabase pausa proyectos tras ~7 días sin actividad de
+# base de datos (https://supabase.com/docs/guides/platform/project-pausing):
+# "a few user requests to the database each day" es suficiente para evitarlo.
+# Este workflow hace unas pocas consultas diarias vía PostgREST + Auth.
+#
+# Los valores públicos (URL + anon key) se LEEN de config.js en cada corrida
+# (única fuente de verdad; no hay credenciales incrustadas en este archivo).
+#
+# Nota GitHub: los schedules de repos públicos se desactivan a los 60 días sin
+# actividad de repositorio; el paso "heartbeat" hace un commit cada ~20 días
+# para que eso nunca ocurra.
+
+name: Keep-alive Supabase
+
+on:
+  schedule:
+    - cron: '17 11 * * *'   # 11:17 UTC todos los días (hora fuera de pico)
+  workflow_dispatch:        # permite probarlo a mano desde la pestaña Actions
+
+permissions:
+  contents: write           # necesario para el commit de heartbeat
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Consultas de actividad a la base de datos
+        run: |
+          SB_URL=$(grep -o 'SUPABASE_URL: "[^"]*"' config.js | cut -d'"' -f2)
+          SB_ANON=$(grep -o 'SUPABASE_ANON: "[^"]*"' config.js | cut -d'"' -f2)
+          if [ -z "$SB_URL" ] || [ -z "$SB_ANON" ]; then
+            echo "No se pudieron leer SUPABASE_URL/SUPABASE_ANON de config.js" >&2
+            exit 1
+          fi
+          # Unas pocas consultas diarias = proyecto activo según la política de Supabase
+          curl -sS -o /dev/null -w "rest app_config: %{http_code}\n" \
+            -H "apikey: $SB_ANON" -H "Authorization: Bearer $SB_ANON" \
+            "$SB_URL/rest/v1/app_config?select=id&limit=1"
+          curl -sS -o /dev/null -w "rest ia_usage: %{http_code}\n" \
+            -H "apikey: $SB_ANON" -H "Authorization: Bearer $SB_ANON" \
+            "$SB_URL/rest/v1/ia_usage?select=id&limit=1"
+          curl -sS -o /dev/null -w "auth health: %{http_code}\n" \
+            -H "apikey: $SB_ANON" "$SB_URL/auth/v1/health"
+
+      - name: Heartbeat (mantiene activo el schedule de GitHub)
+        run: |
+          now=$(date -u +%F)
+          last=$(cat .keepalive-heartbeat 2>/dev/null || echo 2000-01-01)
+          days=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 86400 ))
+          echo "días desde el último heartbeat: $days"
+          if [ "$days" -ge 20 ]; then
+            echo "$now" > .keepalive-heartbeat
+            git config user.name "keepalive[bot]"
+            git config user.email "actions@users.noreply.github.com"
+            git add .keepalive-heartbeat
+            git commit -m "chore: keepalive $now" || true
+            git push || true
+          fi
