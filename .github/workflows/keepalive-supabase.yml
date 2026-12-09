@@ -36,15 +36,28 @@ jobs:
             echo "No se pudieron leer SUPABASE_URL/SUPABASE_ANON de config.js" >&2
             exit 1
           fi
-          # Unas pocas consultas diarias = proyecto activo según la política de Supabase
-          curl -sS -o /dev/null -w "rest app_config: %{http_code}\n" \
-            -H "apikey: $SB_ANON" -H "Authorization: Bearer $SB_ANON" \
-            "$SB_URL/rest/v1/app_config?select=id&limit=1"
-          curl -sS -o /dev/null -w "rest ia_usage: %{http_code}\n" \
-            -H "apikey: $SB_ANON" -H "Authorization: Bearer $SB_ANON" \
-            "$SB_URL/rest/v1/ia_usage?select=id&limit=1"
-          curl -sS -o /dev/null -w "auth health: %{http_code}\n" \
-            -H "apikey: $SB_ANON" "$SB_URL/auth/v1/health"
+          # Reintenta ante 5xx/errores de red (p.ej. despertar del proyecto: 521 de Cloudflare)
+          ping() {
+            local name="$1"; shift
+            for attempt in 1 2 3 4 5; do
+              code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 "$@" || echo 000)
+              echo "$name: $code (intento $attempt)"
+              case "$code" in
+                5*|000) sleep 20 ;;
+                *) return 0 ;;
+              esac
+            done
+            echo "$name: sin respuesta válida tras 5 intentos" >&2
+            return 1
+          }
+          # Consulta REAL a la base de datos (Edge Function keepalive con service
+          # key) = actividad de proyecto según la política de Supabase
+          ping "keepalive (DB)" -H "apikey: $SB_ANON" -H "Authorization: Bearer $SB_ANON" \
+            "$SB_URL/functions/v1/keepalive"
+          # Señales adicionales (API calls a auth)
+          ping "auth token probe" -X POST -H "apikey: $SB_ANON" -H "Content-Type: application/json" \
+            -d '{"email":"keepalive@local","password":"invalid"}' "$SB_URL/auth/v1/token?grant_type=password"
+          ping "auth health" -H "apikey: $SB_ANON" "$SB_URL/auth/v1/health"
 
       - name: Heartbeat (mantiene activo el schedule de GitHub)
         run: |
