@@ -273,6 +273,7 @@
                         <select id="trafo-tech" class="form-select py-1 !text-xs w-auto">
                             <option value="oil">Aceite (IEC 60076)</option>
                             <option value="resin">Resina epoxi (seco)</option>
+                            <option value="amorphous">Aceite amorfo (núcleo amorfo)</option>
                         </select>
                         <label for="trafo-p0" class="text-xs text-gray-500 whitespace-nowrap ml-1" title="Pérdidas en vacío (dato de placa P0)">P₀ (kW):</label>
                         <input type="number" id="trafo-p0" min="0" step="0.01" class="form-input w-20 py-1 !text-xs" placeholder="típico">
@@ -1088,13 +1089,31 @@
             [800, 1.75, 9.00], [1000, 2.05, 10.80], [1250, 2.40, 12.80], [1600, 2.90, 15.50],
             [2000, 3.50, 18.20], [2500, 4.20, 21.50]
         ];
+        // Núcleo amorfo (aleación metálica amorfa): P₀ ≈ 60% MENOR que el aceite
+        // convencional (menores pérdidas en vacío/histéresis y corrientes parásitas
+        // del núcleo); Pk ligeramente mayor por diseño de bobinado (≈ +5%).
+        const TRAFO_TYPICAL_LOSSES_AMORPHOUS = [
+            [50, 0.08, 1.16], [100, 0.13, 1.84], [160, 0.17, 2.47], [250, 0.22, 3.41],
+            [315, 0.26, 4.10], [400, 0.31, 4.83], [500, 0.38, 5.78], [630, 0.46, 6.83],
+            [800, 0.56, 8.19], [1000, 0.66, 9.98], [1250, 0.78, 12.08], [1600, 0.94, 14.70],
+            [2000, 1.12, 17.33], [2500, 1.36, 20.48]
+        ];
 
-        function trafoTech() { return localStorage.getItem('trafo_tech') === 'resin' ? 'resin' : 'oil'; }
-        function trafoTechLabel() { return trafoTech() === 'resin' ? 'resina epoxi (seco)' : 'aceite'; }
+        function trafoTech() {
+            const v = localStorage.getItem('trafo_tech');
+            return (v === 'resin' || v === 'amorphous') ? v : 'oil';
+        }
+        function trafoTechLabel() {
+            return trafoTech() === 'resin' ? 'resina epoxi (seco)'
+                : trafoTech() === 'amorphous' ? 'aceite amorfo (núcleo amorfo)' : 'aceite';
+        }
 
         function typicalTrafoLosses(kva, techOverride) {
             if (!kva || kva <= 0) return null;
-            const t = (techOverride || trafoTech()) === 'resin' ? TRAFO_TYPICAL_LOSSES_RESIN : TRAFO_TYPICAL_LOSSES_OIL;
+            const tech = techOverride || trafoTech();
+            const t = tech === 'resin' ? TRAFO_TYPICAL_LOSSES_RESIN
+                : tech === 'amorphous' ? TRAFO_TYPICAL_LOSSES_AMORPHOUS
+                : TRAFO_TYPICAL_LOSSES_OIL;
             if (kva <= t[0][0]) return { p0: t[0][1], pk: t[0][2] };
             if (kva >= t[t.length - 1][0]) return { p0: t[t.length - 1][1], pk: t[t.length - 1][2] };
             for (let i = 0; i < t.length - 1; i++) {
@@ -1109,12 +1128,11 @@
             return null;
         }
 
-        // Típicos de la otra tecnología, para la curva de comparación del gráfico.
-        function typicalTrafoLossesOtherTech() {
-            const kva = transformerKva();
-            return kva ? typicalTrafoLosses(kva, trafoTech() === 'resin' ? 'oil' : 'resin') : null;
+        // Típicos de las OTRAS tecnologías, para las curvas de comparación.
+        const TRAFO_TECHS = { oil: 'aceite', resin: 'resina epoxi', amorphous: 'aceite amorfo' };
+        function otherTrafoTechs() {
+            return ['oil', 'resin', 'amorphous'].filter(t => t !== trafoTech());
         }
-        function otherTrafoTechLabel() { return trafoTech() === 'resin' ? 'aceite' : 'resina epoxi'; }
 
         // Almacenamiento por modo: cada punto de medición guarda su propia potencia.
         function modeKvaStorageKey() { return activeMeasurementMode === 'loads' ? 'transformer_kva' : 'generator_kva'; }
@@ -5091,26 +5109,27 @@ ${dataContext}`;
                 const curve = [];
                 for (let b = 0; b <= 1.2501; b += 0.025) curve.push({ x: b * 100, y: etaAt(b) * 100 });
 
-                // Curva de referencia de la otra tecnología (típicos): útil para
-                // comparar en decisiones de reemplazo aceite <-> resina.
-                const otherLoss = typicalTrafoLossesOtherTech();
-                let otherCurve = null, otherLossYear = null;
-                if (otherLoss && otherLoss.p0 && otherLoss.pk) {
+                // Curvas de referencia de las OTRAS tecnologías (típicos): útiles
+                // para comparar en decisiones de reemplazo (aceite <-> resina <-> amorfo).
+                const refCurves = [];
+                otherTrafoTechs().forEach(tech => {
+                    const oLoss = typicalTrafoLosses(Sn, tech);
+                    if (!oLoss || !oLoss.p0 || !oLoss.pk) return;
                     const etaOther = (b) => {
                         const out = b * Sn * cosphi;
-                        return out / (out + otherLoss.p0 + b * b * otherLoss.pk);
+                        return out / (out + oLoss.p0 + b * b * oLoss.pk);
                     };
-                    otherCurve = [];
-                    for (let b = 0; b <= 1.2501; b += 0.025) otherCurve.push({ x: b * 100, y: etaOther(b) * 100 });
-                    let otherKWh = 0;
+                    const oCurve = [];
+                    for (let b = 0; b <= 1.2501; b += 0.025) oCurve.push({ x: b * 100, y: etaOther(b) * 100 });
+                    let oKWh = 0;
                     for (let i = 1; i < ts.length; i++) {
                         const s = powerSeries[i];
                         if (s === null || !isFinite(s)) continue;
-                        otherKWh += (otherLoss.p0 + Math.pow(Math.abs(s) / Sn, 2) * otherLoss.pk) * ((ts[i] - ts[i - 1]) / 3600000);
+                        oKWh += (oLoss.p0 + Math.pow(Math.abs(s) / Sn, 2) * oLoss.pk) * ((ts[i] - ts[i - 1]) / 3600000);
                     }
                     const hoursOther = (ts[ts.length - 1] - ts[0]) / 3600000;
-                    otherLossYear = hoursOther > 0 ? otherKWh / hoursOther * 8760 : 0;
-                }
+                    refCurves.push({ tech, label: TRAFO_TECHS[tech], curve: oCurve, lossYear: hoursOther > 0 ? oKWh / hoursOther * 8760 : 0 });
+                });
 
                 // Pérdidas del período integradas muestra a muestra: P0 + β²·Pk
                 let lossKWh = 0;
@@ -5133,8 +5152,8 @@ ${dataContext}`;
                     `Carga media: <strong>${(bAvg * 100).toFixed(0)}%</strong> de ${Sn} kVA (banda P10–P90: ${(bP10 * 100).toFixed(0)}–${(bP90 * 100).toFixed(0)}%); óptimo de rendimiento en <strong>β=${bOpt.toFixed(2)}</strong>. ` +
                     `η medio: <strong>${(etaAt(bAvg) * 100).toFixed(2)}%</strong> vs η óptimo ${(etaAt(bOpt) * 100).toFixed(2)}%. ` +
                     `Pérdidas del período: <strong>${lossKWh.toFixed(0)} kWh</strong> (≈ ${Math.round(lossYear).toLocaleString('es-AR')} kWh/año).` +
-                    (otherCurve && otherLossYear !== null && Math.abs(otherLossYear - lossYear) > 1
-                        ? ` Como referencia, con la otra tecnología (${otherTrafoTechLabel()}, típicos) las pérdidas serían ≈ ${Math.round(otherLossYear).toLocaleString('es-AR')} kWh/año (<strong>${otherLossYear > lossYear ? '+' : ''}${Math.round(otherLossYear - lossYear).toLocaleString('es-AR')} kWh/año</strong>).`
+                    (refCurves.filter(r => Math.abs(r.lossYear - lossYear) > 1).length
+                        ? ` Como referencia, con las otras tecnologías (típicos): ${refCurves.filter(r => Math.abs(r.lossYear - lossYear) > 1).map(r => `${r.label} ≈ ${Math.round(r.lossYear).toLocaleString('es-AR')} kWh/año (<strong>${r.lossYear > lossYear ? '+' : ''}${Math.round(r.lossYear - lossYear).toLocaleString('es-AR')}</strong>)`).join('; ')}.`
                         : '') +
                     (trafoTech() === 'resin' && bAvg > 0.9 ? ` <span class="warning font-bold">Atención:</span> carga media >90% en transformador de resina: mayor sensibilidad térmica — verificar temperatura ambiente, gabinete IP y derating por encerramiento.` : '') +
                     ` Diagnóstico: transformador <strong>${verdict}</strong>.`;
@@ -5144,7 +5163,7 @@ ${dataContext}`;
                     data: {
                         datasets: [
                             { label: `η(β) — ${trafoTechLabel()} (%)`, data: curve, borderColor: '#059669', borderWidth: 2.5, pointRadius: 0, tension: 0.15, fill: false },
-                            ...(otherCurve ? [{ label: `Referencia: ${otherTrafoTechLabel()} (típicos)`, data: otherCurve, borderColor: 'rgba(100, 116, 139, 0.55)', borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, tension: 0.15, fill: false }] : []),
+                            ...refCurves.map((r, i) => ({ label: `Referencia: ${r.label} (típicos)`, data: r.curve, borderColor: i === 0 ? 'rgba(100, 116, 139, 0.55)' : 'rgba(217, 119, 6, 0.65)', borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, tension: 0.15, fill: false })),
                             { label: 'Operación media medida', data: [{ x: bAvg * 100, y: etaAt(bAvg) * 100 }], type: 'scatter', backgroundColor: '#dc2626', pointRadius: 6, pointHoverRadius: 8 }
                         ]
                     },
