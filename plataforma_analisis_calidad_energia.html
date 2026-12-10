@@ -600,6 +600,49 @@
                             </div>
                         </div>
 
+                        <!-- Derating armónico del transformador (IEEE C57.110) -->
+                        <div class="bg-white p-6 rounded-2xl shadow-lg border border-gray-100 hidden" id="adv-section-fhl">
+                            <h3 class="text-xl font-bold text-gray-800 text-center mb-2">Derating Armónico del Transformador (IEEE C57.110)</h3>
+                            <div class="flex flex-wrap justify-center items-center gap-4 mb-4 text-sm">
+                                <div class="flex items-center gap-2">
+                                    <label for="fhl-k-rating" class="font-semibold text-gray-700">K-rating de placa:</label>
+                                    <input type="number" id="fhl-k-rating" min="1" step="1" class="form-input w-20 py-1" value="4">
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <label for="fhl-pec" class="font-semibold text-gray-700" title="Fracción de pérdidas por corrientes parásitas (P_EC) sobre el total de pérdidas en carga. Típico: 8-15%">P<sub>EC</sub> (%):</label>
+                                    <input type="number" id="fhl-pec" min="1" max="50" step="1" class="form-input w-20 py-1" value="10">
+                                </div>
+                                <span class="text-xs text-gray-400 italic">típicos, editables</span>
+                            </div>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                                <div class="bg-blue-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-blue-700 font-semibold">Factor K medido</div>
+                                    <div class="text-2xl font-extrabold text-blue-900" id="fhl-kpi-k">—</div>
+                                    <div class="text-[10px] text-blue-600" id="fhl-kpi-k-vs">vs placa</div>
+                                </div>
+                                <div class="bg-indigo-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-indigo-700 font-semibold">F<sub>HL</sub> medido</div>
+                                    <div class="text-2xl font-extrabold text-indigo-900" id="fhl-kpi-fhl">—</div>
+                                    <div class="text-[10px] text-indigo-600">ponderación h² del espectro</div>
+                                </div>
+                                <div class="bg-emerald-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-emerald-700 font-semibold">Capacidad utilizable</div>
+                                    <div class="text-2xl font-extrabold text-emerald-900" id="fhl-kpi-cap">—</div>
+                                    <div class="text-[10px] text-emerald-600">de la potencia de placa</div>
+                                </div>
+                                <div class="bg-amber-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-amber-700 font-semibold">Derating</div>
+                                    <div class="text-2xl font-extrabold text-amber-900" id="fhl-kpi-der">—</div>
+                                    <div class="text-[10px] text-amber-600">según IEEE C57.110</div>
+                                </div>
+                            </div>
+                            <div class="chart-container-large"><canvas id="adv-chart-fhl"></canvas></div>
+                            <div class="insight-box">
+                                <p class="font-bold mb-1 flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>LO QUE ESTO SIGNIFICA:</p>
+                                <p id="adv-insight-fhl">Procesando datos...</p>
+                            </div>
+                        </div>
+
                         <!-- Panel exclusivo del modo inversor (el símil de la curva de
                              capacidad del grupo): dispersión P-Q con la envolvente de
                              inyección del código de conexión + KPIs de utilización -->
@@ -1152,6 +1195,22 @@
                     document.getElementById('trafo-pk').value = typ.pk.toFixed(2);
                 }
             }
+            if (loadedFiles.length > 0) updateUIForCurrentTab();
+        });
+        // Derating armónico (IEEE C57.110): K-rating de placa y fracción de
+        // pérdidas parásitas editables, persistidos como la placa del trafo.
+        document.getElementById('fhl-k-rating').value = localStorage.getItem('trafo_k_rating') || '4';
+        document.getElementById('fhl-pec').value = localStorage.getItem('trafo_pec_pct') || '10';
+        document.getElementById('fhl-k-rating').addEventListener('change', (e) => {
+            const v = Math.max(1, parseInt(e.target.value, 10) || 4);
+            e.target.value = v;
+            localStorage.setItem('trafo_k_rating', String(v));
+            if (loadedFiles.length > 0) updateUIForCurrentTab();
+        });
+        document.getElementById('fhl-pec').addEventListener('change', (e) => {
+            const v = Math.min(50, Math.max(1, parseInt(e.target.value, 10) || 10));
+            e.target.value = v;
+            localStorage.setItem('trafo_pec_pct', String(v));
             if (loadedFiles.length > 0) updateUIForCurrentTab();
         });
         document.getElementById('trafo-tech').addEventListener('change', (e) => {
@@ -3084,10 +3143,22 @@
                     invKpiInfo = ` INDICADORES DE OPERACIÓN DEL INVERSOR (panel de medición): utilización media ${invK.utilMean.toFixed(0)}% de la potencia nominal (pico ${invK.utilPeak.toFixed(0)}%), factor de capacidad ${invK.cf.toFixed(2)}, FP medio ${invK.fpMean.toFixed(3)} y ${invK.outPct.toFixed(1)}% de las muestras con FP < 0,95 (fuera de la envolvente cos phi >= 0,95 del código de conexión). Cítalos SIEMPRE con sus valores en tu diagnóstico.`;
                 }
             }
+            // Derating armónico IEEE C57.110 (solo modo cargas con espectro IHD):
+            // el diagnóstico debe citar el K medido y la capacidad utilizable.
+            let fhlInfo = '';
+            if (activeMeasurementMode === 'loads') {
+                const fhl = transformerHarmonicDerating();
+                if (fhl) {
+                    const kRating = Math.max(1, parseFloat(localStorage.getItem('trafo_k_rating') || '4'));
+                    const pecPct = Math.min(50, Math.max(1, parseFloat(localStorage.getItem('trafo_pec_pct') || '10')));
+                    const derFactor = fhlDeratingFactor(fhl, kRating, pecPct);
+                    fhlInfo = ` DERATING ARMÓNICO (IEEE C57.110): Factor K medido ${fhl.K.toFixed(1)} (placa K-${kRating}), F_HL ${fhl.FHL.toFixed(2)}, capacidad utilizable ${(derFactor * 100).toFixed(0)}% de la potencia de placa.${derFactor < 1 ? ' Menciona el derating y recomienda filtrado de las órdenes dominantes o un transformador con K-rating superior.' : ''}`;
+                }
+            }
 
             const prompt = `Actúa como el Ing. Mariano Almada. Redacta un diagnóstico gerencial profesional.
 
-CONTEXTO DEL PUNTO DE MEDICIÓN: ${modeLabel}${kvaInfo}. ${MODE_GUIDANCE[activeMeasurementMode] || MODE_GUIDANCE.loads}${trafoInfo}${invKpiInfo}
+CONTEXTO DEL PUNTO DE MEDICIÓN: ${modeLabel}${kvaInfo}. ${MODE_GUIDANCE[activeMeasurementMode] || MODE_GUIDANCE.loads}${trafoInfo}${invKpiInfo}${fhlInfo}
 
 REGLA MÁS IMPORTANTE: Los valores numéricos son MEDICIONES REALES. DEBES incluirlos SIEMPRE entre paréntesis. Ej: "el THD de corriente (${maxThdI.toFixed(2)}%) supera el límite..."
 
@@ -4734,6 +4805,52 @@ ${dataContext}`;
             createDailyChart('adv-chart-daily-voltage', dVolts, 'Deseq. Tensión Promedio (%)', '#3b82f6', 1.0, 2.0, Math.max(2.5, maxVDaily * 1.2));
             createDailyChart('adv-chart-daily-current', dCurrs, 'Deseq. Corriente Promedio (%)', '#f59e0b', 5.0, 10.0, Math.max(12.0, Stats.arrayMax(dCurrs) * 1.2));
 
+            // ---- Derating armónico del transformador (IEEE C57.110) — solo modo cargas ----
+            const fhlSection = document.getElementById('adv-section-fhl');
+            if (chartInstances['adv-chart-fhl']) { chartInstances['adv-chart-fhl'].destroy(); delete chartInstances['adv-chart-fhl']; }
+            const fhlData = (activeMeasurementMode === 'loads') ? transformerHarmonicDerating() : null;
+            if (fhlData) {
+                fhlSection.classList.remove('hidden');
+                const kRating = Math.max(1, parseFloat(document.getElementById('fhl-k-rating').value) || 4);
+                const pecPct = Math.min(50, Math.max(1, parseFloat(document.getElementById('fhl-pec').value) || 10));
+                const p = pecPct / 100;
+                const FHLp = kRating; // F_HL-P ≈ K-rating de placa
+                const derFactor = fhlData.FHL <= FHLp ? 1 : Math.sqrt((1 - p + p * FHLp) / (1 - p + p * fhlData.FHL));
+                const derPct = derFactor * 100;
+                document.getElementById('fhl-kpi-k').textContent = fhlData.K.toFixed(1);
+                document.getElementById('fhl-kpi-k-vs').textContent = fhlData.K > kRating ? `EXCEDE placa K-${kRating}` : `dentro de placa K-${kRating}`;
+                document.getElementById('fhl-kpi-fhl').textContent = fhlData.FHL.toFixed(2);
+                document.getElementById('fhl-kpi-cap').textContent = derPct.toFixed(0) + '%';
+                document.getElementById('fhl-kpi-der').textContent = derFactor < 1 ? '-' + (100 - derPct).toFixed(0) + '%' : '0%';
+                const top3 = fhlData.contribs.filter(c => c.h > 1).slice(0, 3).map(c => `H${c.h} (${c.ihd.toFixed(1)}%)`).join(', ') || '—';
+                document.getElementById('adv-insight-fhl').innerHTML =
+                    `El espectro de corriente medido tiene <strong>Factor K = ${fhlData.K.toFixed(1)}</strong> (placa K-${kRating}) y <strong>F_HL = ${fhlData.FHL.toFixed(2)}</strong>: las pérdidas por corrientes parásitas se multiplican por ese factor. ` +
+                    `Según <strong>IEEE C57.110</strong> (fracción de pérdidas parásitas P<sub>EC</sub> = ${pecPct}%), la capacidad utilizable del transformador es <strong>${derPct.toFixed(0)}%</strong> de su potencia de placa${transformerKva() ? ` (${(transformerKva() * derFactor).toFixed(0)} kVA de ${transformerKva()} kVA)` : ''}. ` +
+                    `Órdenes que más aportan al estrés: ${top3}. ` +
+                    (derFactor < 1 ? `Mitigación: filtrado de las órdenes dominantes o un transformador con K-rating ≥ ${Math.ceil(fhlData.FHL)}.` : 'No se requiere derating: el espectro está dentro de la capacidad del transformador.');
+                // Gráfico: contribución h²·I_h² al estrés armónico + IHD por orden
+                const rel = fhlData.contribs.slice().sort((a, b) => a.h - b.h);
+                const totalContrib = fhlData.contribs.reduce((a, c) => a + c.contrib, 0);
+                chartInstances['adv-chart-fhl'] = new Chart(document.getElementById('adv-chart-fhl').getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: rel.map(c => 'H' + c.h),
+                        datasets: [
+                            { label: 'Contribución al estrés h²·I_h² (% del total)', data: rel.map(c => +(c.contrib / totalContrib * 100).toFixed(2)), backgroundColor: 'rgba(79, 70, 229, 0.55)', borderColor: '#4f46e5', borderWidth: 1, yAxisID: 'y' },
+                            { label: 'IHD por orden (%)', data: rel.map(c => c.ihd), type: 'line', borderColor: '#dc2626', backgroundColor: 'transparent', pointRadius: 3, borderWidth: 2, yAxisID: 'y1' }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        scales: {
+                            y: { title: { display: true, text: 'Contribución al estrés (%)' }, beginAtZero: true },
+                            y1: { position: 'right', title: { display: true, text: 'IHD (%)' }, beginAtZero: true, grid: { drawOnChartArea: false } }
+                        }
+                    }
+                });
+                makeChartMaximizable('adv-chart-fhl', 'Derating Armónico — Espectro y Contribución');
+            } else { fhlSection.classList.add('hidden'); }
+
             generatePowerAnalysisCharts(file);
         }
 
@@ -5162,6 +5279,60 @@ ${dataContext}`;
                 if (cols.length > 0) return cols;
             }
             return [];
+        }
+
+        // Derating armónico del transformador según IEEE C57.110 (método simplificado
+        // del Anexo A) a partir del espectro IHD medido (en % del fundamental):
+        //   K    = Σ (h · I_h/I_1)²        factor K (I_1 = fundamental)
+        //   F_HL = Σ (h · I_h/I_rms)² = K / Σ (I_h/I_1)²    pérdidas parásitas
+        // Derating (fracción de pérdidas parásitas p = P_EC/(P_W+P_EC) y K-rating
+        // de placa F_HL-P editables): S'/S = 1 si F_HL <= F_HL-P, si no
+        //   S'/S = √[(1-p+p·F_HL-P) / (1-p+p·F_HL)]
+        function transformerHarmonicDerating() {
+            const harmFiles = loadedFiles.filter(f => f.fileStructure.fileType === 'harmonic_current' && f.currentFilteredData && f.currentFilteredData.dataByColumn);
+            if (!harmFiles.length) return null;
+            // Promedio de IHD (%) por orden a partir de las columnas tipo "IHD<n>"
+            // (todas las fases y archivos); se normaliza contra el fundamental.
+            const byOrder = {};
+            harmFiles.forEach(f => {
+                const d = f.currentFilteredData;
+                Object.keys(d.dataByColumn).forEach(col => {
+                    const m = col.match(/IHD\s*(\d+)/i);
+                    if (!m) return;
+                    const h = parseInt(m[1], 10);
+                    if (!h || h > 100) return;
+                    const arr = (d.dataByColumn[col] || []).filter(v => typeof v === 'number' && isFinite(v) && v > 0);
+                    if (!arr.length) return;
+                    if (!byOrder[h]) byOrder[h] = [];
+                    byOrder[h].push(arr.reduce((a, b) => a + b, 0) / arr.length);
+                });
+            });
+            const orders = Object.keys(byOrder).map(Number).sort((a, b) => a - b);
+            if (orders.length < 2) return null;
+            const avgOf = (h) => byOrder[h].reduce((a, b) => a + b, 0) / byOrder[h].length;
+            const h1 = byOrder[1] ? avgOf(1) : 100; // IHD del fundamental (típ. 100%)
+            let K = 0, sumK2 = 0;
+            const contribs = [];
+            orders.forEach(h => {
+                const ihd = avgOf(h);
+                const kh = ihd / h1;
+                const c = h * h * kh * kh;
+                K += c;
+                sumK2 += kh * kh;
+                contribs.push({ h, ihd, contrib: c });
+            });
+            if (!(sumK2 > 0) || contribs.length < 2) return null;
+            const FHL = K / sumK2;
+            contribs.sort((a, b) => b.contrib - a.contrib);
+            return { K, FHL, contribs };
+        }
+
+        // Factor de derating S'/S (IEEE C57.110 Anexo A) con F_HL-P ≈ K-rating
+        // de placa y p = P_EC/(P_W+P_EC). Devuelve 1 si no hay derating.
+        function fhlDeratingFactor(fhl, kRating, pecPct) {
+            const p = Math.min(50, Math.max(1, pecPct || 10)) / 100;
+            const FHLp = Math.max(1, kRating || 4);
+            return fhl.FHL <= FHLp ? 1 : Math.sqrt((1 - p + p * FHLp) / (1 - p + p * fhl.FHL));
         }
 
         // KPIs del panel "Operación del Inversor" (utilización, factor de capacidad,
@@ -5836,6 +6007,18 @@ ${dataContext}`;
                 </div>`;
             }
 
+            // Derating armónico IEEE C57.110 (solo modo cargas con espectro IHD medido)
+            let fhlText = '';
+            if (activeMeasurementMode === 'loads') {
+                const fhl = transformerHarmonicDerating();
+                if (fhl) {
+                    const kRating = Math.max(1, parseFloat(localStorage.getItem('trafo_k_rating') || '4'));
+                    const pecPct = Math.min(50, Math.max(1, parseFloat(localStorage.getItem('trafo_pec_pct') || '10')));
+                    const derFactor = fhlDeratingFactor(fhl, kRating, pecPct);
+                    fhlText = `<p><strong>Derating armónico (IEEE C57.110):</strong> Factor K medido <strong>${fhl.K.toFixed(1)}</strong> (placa K-${kRating}), F<sub>HL</sub> <strong>${fhl.FHL.toFixed(2)}</strong> → capacidad utilizable <strong>${(derFactor * 100).toFixed(0)}%</strong> de la potencia de placa.${derFactor < 1 ? ` <span class="warning font-bold">Derating del ${(100 - derFactor * 100).toFixed(0)}%:</span> evaluar filtrado de las órdenes dominantes o un transformador con K-rating ≥ ${Math.ceil(fhl.FHL)}.` : ' Sin derating: el espectro está dentro de la capacidad del transformador.'}</p>`;
+                }
+            }
+
             // Sección 2.6 (solo modo inversor): inyección y utilización con los KPIs
             // del panel "Operación del Inversor" de la pestaña Avanzado.
             let inverterSectionHTML = '';
@@ -5882,6 +6065,7 @@ ${dataContext}`;
                 <h4>2.5. Factores Adicionales de Calidad (Carga no lineal)</h4>
                 <p><strong>Factor K (Sobrecarga armónica):</strong> ${kFactorText}</p>
                 <p><strong>Factor de Cresta (Picos de onda):</strong> ${crestFactorText}</p>
+                ${fhlText}
 
                 ${inverterSectionHTML}
 
