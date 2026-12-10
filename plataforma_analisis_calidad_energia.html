@@ -260,7 +260,7 @@
             <div id="measurement-mode-section" class="mt-4 pt-4 border-t border-gray-200 flex flex-wrap justify-center items-center gap-3">
                 <span class="font-bold text-gray-700 text-sm">Punto de medición:</span>
                 <div class="flex bg-gray-200 rounded-xl p-1 gap-1" role="group" aria-label="Modo de medición">
-                    <button type="button" data-mode="loads" class="mode-btn px-3 py-2 rounded-lg text-sm font-bold bg-white shadow text-indigo-600">⚡ Cargas (trafo/red)</button>
+                    <button type="button" data-mode="loads" class="mode-btn px-3 py-2 rounded-lg text-sm font-bold bg-white shadow text-indigo-600">⚡ Cargas (tablero/trafo/red)</button>
                     <button type="button" data-mode="genset" class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-gray-500 hover:bg-white">🔧 Grupo electrógeno</button>
                     <button type="button" data-mode="inverter" class="mode-btn px-3 py-2 rounded-lg text-sm font-medium text-gray-500 hover:bg-white">☀️ Renovable / Inversor</button>
                 </div>
@@ -597,6 +597,40 @@
                             <div class="insight-box">
                                 <p class="font-bold mb-1 flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" /></svg>LO QUE ESTO SIGNIFICA:</p>
                                 <p id="adv-insight-trafo-eff">Procesando datos...</p>
+                            </div>
+                        </div>
+
+                        <!-- Panel exclusivo del modo inversor (el símil de la curva de
+                             capacidad del grupo): dispersión P-Q con la envolvente de
+                             inyección del código de conexión + KPIs de utilización -->
+                        <div class="bg-white p-6 rounded-2xl shadow-lg border border-gray-100 hidden" id="adv-section-inverter">
+                            <h3 class="text-xl font-bold text-gray-800 text-center mb-4">Operación del Inversor — P-Q y Utilización</h3>
+                            <div class="chart-container-large"><canvas id="adv-chart-inverter-pq"></canvas></div>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 my-4" id="adv-inverter-kpis">
+                                <div class="bg-blue-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-blue-700 font-semibold">Utilización media</div>
+                                    <div class="text-2xl font-extrabold text-blue-900" id="inv-kpi-util">—</div>
+                                    <div class="text-[10px] text-blue-600">P media / P nominal</div>
+                                </div>
+                                <div class="bg-indigo-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-indigo-700 font-semibold">Factor de capacidad</div>
+                                    <div class="text-2xl font-extrabold text-indigo-900" id="inv-kpi-cf">—</div>
+                                    <div class="text-[10px] text-indigo-600">energía / (Pnom · h)</div>
+                                </div>
+                                <div class="bg-emerald-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-emerald-700 font-semibold">FP medio</div>
+                                    <div class="text-2xl font-extrabold text-emerald-900" id="inv-kpi-fp">—</div>
+                                    <div class="text-[10px] text-emerald-600">vs consigna del código</div>
+                                </div>
+                                <div class="bg-amber-50 rounded-xl p-3 text-center">
+                                    <div class="text-xs text-amber-700 font-semibold">Fuera de envolvente</div>
+                                    <div class="text-2xl font-extrabold text-amber-900" id="inv-kpi-out">—</div>
+                                    <div class="text-[10px] text-amber-600">muestras con FP &lt; 0,95</div>
+                                </div>
+                            </div>
+                            <div class="insight-box">
+                                <p class="font-bold mb-1 flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-600" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>LO QUE ESTO SIGNIFICA:</p>
+                                <p id="adv-insight-inverter">Procesando datos...</p>
                             </div>
                         </div>
                     </div>
@@ -989,7 +1023,7 @@
         // cambia es la interpretación (IA, Marco Teórico, PDF, clasificación).
         // =========================================================================
         const MEASUREMENT_MODES = {
-            loads: { label: 'Cargas (trafo/red)' },
+            loads: { label: 'Cargas (tablero/trafo/red)' },
             genset: { label: 'Salida de grupo electrógeno' },
             inverter: { label: 'Salida de generador renovable (inversor)' }
         };
@@ -3032,7 +3066,7 @@
             const forensicText = forensicInstructions.join(' ');
 
             const MODE_GUIDANCE = {
-                loads: 'Se mide la alimentación de CARGAS de una instalación desde transformador/red pública: los fenómenos (FP, THDi) se interpretan como el impacto de la instalación sobre la red y sobre sus propios equipos.',
+                loads: 'Se mide la alimentación de CARGAS de una instalación desde un tablero, transformador o red pública: los fenómenos (FP, THDi) se interpretan como el impacto de la instalación sobre la red y sobre sus propios equipos.',
                 genset: 'Se mide la SALIDA de un grupo electrógeno que alimenta las cargas: el grupo es la FUENTE (débil, reactancia subtransitoria alta); el THDi proviene de la carga pero amplifica el THDv, el FP se evalúa contra la curva de capacidad del alternador (referencia 0,80) y los dips por escalones de carga son esperables (ISO 8528-5). NO menciones multas ni penalizaciones.',
                 inverter: 'Se mide la SALIDA de un inversor de generación renovable conectado a red: el THDi lo genera el PROPIO inversor (conmutación), el FP es una consigna de control (IEEE 1547) y los eventos se interpretan como ride-through (FRT) o anti-islanding (IEC 62116). NO menciones multas ni desclasificación térmica de máquinas.'
             };
@@ -3041,10 +3075,19 @@
             const trafoInfo = (activeMeasurementMode === 'loads' && transformerKva())
                 ? ` La instalación es alimentada por un transformador de ${transformerKva()} kVA nominales en ${trafoTechLabel()}: evaluar la carga del transformador (capacidad, rendimiento y pérdidas) en tus recomendaciones cuando sea relevante.`
                 : '';
+            // KPIs del panel "Operación del Inversor" (solo modo inversor): el
+            // diagnóstico de la IA debe citarlos con números reales.
+            let invKpiInfo = '';
+            if (activeMeasurementMode === 'inverter' && paramFiles.length > 0) {
+                const invK = inverterKPIs(paramFiles[0]);
+                if (invK) {
+                    invKpiInfo = ` INDICADORES DE OPERACIÓN DEL INVERSOR (panel de medición): utilización media ${invK.utilMean.toFixed(0)}% de la potencia nominal (pico ${invK.utilPeak.toFixed(0)}%), factor de capacidad ${invK.cf.toFixed(2)}, FP medio ${invK.fpMean.toFixed(3)} y ${invK.outPct.toFixed(1)}% de las muestras con FP < 0,95 (fuera de la envolvente cos phi >= 0,95 del código de conexión). Cítalos SIEMPRE con sus valores en tu diagnóstico.`;
+                }
+            }
 
             const prompt = `Actúa como el Ing. Mariano Almada. Redacta un diagnóstico gerencial profesional.
 
-CONTEXTO DEL PUNTO DE MEDICIÓN: ${modeLabel}${kvaInfo}. ${MODE_GUIDANCE[activeMeasurementMode] || MODE_GUIDANCE.loads}${trafoInfo}
+CONTEXTO DEL PUNTO DE MEDICIÓN: ${modeLabel}${kvaInfo}. ${MODE_GUIDANCE[activeMeasurementMode] || MODE_GUIDANCE.loads}${trafoInfo}${invKpiInfo}
 
 REGLA MÁS IMPORTANTE: Los valores numéricos son MEDICIONES REALES. DEBES incluirlos SIEMPRE entre paréntesis. Ej: "el THD de corriente (${maxThdI.toFixed(2)}%) supera el límite..."
 
@@ -5002,6 +5045,64 @@ ${dataContext}`;
                 });
                 makeChartMaximizable('adv-chart-trafo-eff', 'Rendimiento del Transformador');
             } else { effSection.classList.add('hidden'); }
+
+            // ---- Operación del inversor: dispersión P-Q con la envolvente del
+            // código de conexión + KPIs de utilización (solo modo inversor) ----
+            const invSection = document.getElementById('adv-section-inverter');
+            destroy('adv-chart-inverter-pq');
+            const invKpi = inverterKPIs(file);
+            if (activeMeasurementMode === 'inverter' && pw.p && pw.q) {
+                const pts = [];
+                for (let i = 0; i < ts.length; i++) {
+                    const P = pw.p[i], Q = pw.q[i];
+                    if (typeof P === 'number' && isFinite(P) && typeof Q === 'number' && isFinite(Q)) pts.push({ x: P, y: Q });
+                }
+                if (pts.length > 3) {
+                    invSection.classList.remove('hidden');
+                    const step = Math.max(1, Math.floor(pts.length / 800));
+                    const sampled = pts.filter((_, i) => i % step === 0);
+                    const maxAbsS = Stats.arrayMax(pts.map(p => Math.hypot(p.x, p.y)));
+                    const Sn = kva || maxAbsS * 1.05;
+                    const tanPhi = Math.tan(Math.acos(0.95)); // ≈ 0,329
+                    // Envolvente de inyección: cos φ ≥ 0,95 (IEEE 1547 / VDE-AR-N 4105)
+                    const coneUp = [{ x: 0, y: 0 }, { x: Sn, y: tanPhi * Sn }];
+                    const coneDn = [{ x: 0, y: 0 }, { x: Sn, y: -tanPhi * Sn }];
+                    // Capacidad nominal del inversor: círculo P² + Q² = Sn²
+                    const circle = [];
+                    for (let a = -90; a <= 90; a += 2) {
+                        const r = a * Math.PI / 180;
+                        circle.push({ x: Sn * Math.cos(r), y: Sn * Math.sin(r) });
+                    }
+                    document.getElementById('inv-kpi-util').textContent = invKpi ? invKpi.utilMean.toFixed(0) + '%' : '—';
+                    document.getElementById('inv-kpi-cf').textContent = invKpi ? invKpi.cf.toFixed(2) : '—';
+                    document.getElementById('inv-kpi-fp').textContent = invKpi ? invKpi.fpMean.toFixed(3) : '—';
+                    document.getElementById('inv-kpi-out').textContent = invKpi ? invKpi.outPct.toFixed(1) + '%' : '—';
+                    document.getElementById('adv-insight-inverter').innerHTML =
+                        `Cada punto es una medición (P, Q) de la inyección del inversor${kva ? ` frente a su potencia nominal de ${kva} kVA` : ' (no se ingresó potencia nominal AC)'}: ` +
+                        `la <strong>envolvente cos φ ≥ 0,95</strong> (líneas rojas) es la capacidad de inyección reactiva exigida por el código de conexión (IEEE 1547 / VDE-AR-N 4105) y el círculo es la capacidad nominal del inversor. ` +
+                        (invKpi ? `Utilización media: <strong>${invKpi.utilMean.toFixed(0)}%</strong> de Pnom (pico ${invKpi.utilPeak.toFixed(0)}%), factor de capacidad <strong>${invKpi.cf.toFixed(2)}</strong>, FP medio <strong>${invKpi.fpMean.toFixed(3)}</strong>. ` : '') +
+                        (invKpi && invKpi.outPct > 0 ? `<strong>${invKpi.outPct.toFixed(1)}% de las muestras operan con FP &lt; 0,95</strong> (fuera de la envolvente): verificar la consigna de FP/Q(U) programada frente a lo exigido por la distribuidora.` : 'Todas las muestras operan dentro de la envolvente de FP ≥ 0,95: la inyección cumple la consigna del código.');
+                    chartInstances['adv-chart-inverter-pq'] = new Chart(document.getElementById('adv-chart-inverter-pq').getContext('2d'), {
+                        type: 'scatter',
+                        data: {
+                            datasets: [
+                                { label: 'Puntos de inyección', data: sampled, backgroundColor: 'rgba(14, 165, 233, 0.35)', pointRadius: 2.5 },
+                                { label: 'Envolvente cos φ ≥ 0,95 (inductiva)', data: coneUp, type: 'line', borderColor: '#dc2626', borderWidth: 1.5, borderDash: [6, 4], pointRadius: 0, fill: false },
+                                { label: 'Envolvente cos φ ≥ 0,95 (capacitiva)', data: coneDn, type: 'line', borderColor: '#dc2626', borderWidth: 1.5, borderDash: [6, 4], pointRadius: 0, fill: false },
+                                { label: kva ? `Capacidad nominal (${kva} kVA)` : 'Capacidad nominal (envolvente)', data: circle, type: 'line', borderColor: '#1e40af', borderWidth: 2.5, pointRadius: 0, tension: 0, fill: false }
+                            ]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            scales: {
+                                x: { title: { display: true, text: 'P (kW)' }, min: -0.05 * Sn, max: Sn * 1.1 },
+                                y: { title: { display: true, text: 'Q (kVAr)' }, min: -Sn * 1.08, max: Sn * 1.08 }
+                            }
+                        }
+                    });
+                    makeChartMaximizable('adv-chart-inverter-pq', 'Operación del Inversor — P-Q y Utilización');
+                } else { invSection.classList.add('hidden'); }
+            } else { invSection.classList.add('hidden'); }
         }
 
         function generateEventsTable() {
@@ -5061,6 +5162,36 @@ ${dataContext}`;
                 if (cols.length > 0) return cols;
             }
             return [];
+        }
+
+        // KPIs del panel "Operación del Inversor" (utilización, factor de capacidad,
+        // FP medio y ocupación de la envolvente cos φ ≥ 0,95 del código de conexión).
+        // Los consumen el panel "Avanzado", las Conclusiones y el prompt del Reporte IA.
+        function inverterKPIs(file) {
+            if (activeMeasurementMode !== 'inverter') return null;
+            const kva = generatorKva();
+            const pw = extractPowerSeries(file);
+            if (!pw || !pw.p || !pw.q || !kva) return null;
+            const pts = [];
+            for (let i = 0; i < pw.p.length; i++) {
+                const P = pw.p[i], Q = pw.q[i];
+                if (typeof P === 'number' && isFinite(P) && typeof Q === 'number' && isFinite(Q)) pts.push({ x: P, y: Q });
+            }
+            if (pts.length < 4) return null;
+            const tanPhi = Math.tan(Math.acos(0.95)); // ≈ 0,329 → envolvente cos φ = 0,95
+            const pMean = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+            const pPeak = Stats.arrayMax(pts.map(p => Math.abs(p.x)));
+            const sMean = pts.reduce((a, p) => a + Math.hypot(p.x, p.y), 0) / pts.length;
+            const outside = pts.filter(p => Math.abs(p.y) > tanPhi * Math.abs(p.x) + 1e-9).length;
+            return {
+                n: pts.length,
+                pMean, pPeak,
+                utilMean: Math.abs(pMean) / kva * 100,
+                utilPeak: pPeak / kva * 100,
+                cf: Math.abs(pMean) / kva,
+                fpMean: sMean > 0 ? Math.abs(pMean) / sMean : 1,
+                outPct: outside / pts.length * 100
+            };
         }
 
         function extractPowerSeries(file) {
@@ -5386,7 +5517,14 @@ ${dataContext}`;
                 } else if (activeMeasurementMode === 'inverter') {
                     kFactorText = `Alcanzó un máximo de <strong>${maxKFactor.toFixed(2)}</strong>. En salida de inversor el Factor K no aplica como criterio de desclasificación (no hay máquina): se informa como indicador complementario de la calidad de la corriente inyectada.`;
                 } else {
-                    kFactorText = `Alcanzó un máximo de <strong>${maxKFactor.toFixed(2)}</strong>. ${maxKFactor > 1.5 ? '<span class="warning font-bold">Atención:</span> Un valor elevado indica que las corrientes armónicas están generando un calor excesivo y pérdidas en el núcleo del transformador, requiriendo desclasificación (derating).' : 'El transformador no sufre sobrecalentamiento severo por corrientes armónicas de alta frecuencia.'}`;
+                    // Caso tablero (sin kVA de transformador): hablar de los equipos
+                    // aguas arriba en general, no solo del transformador.
+                    const hasTrafo = !!transformerKva();
+                    kFactorText = `Alcanzó un máximo de <strong>${maxKFactor.toFixed(2)}</strong>. ${maxKFactor > 1.5 ? (hasTrafo
+                        ? '<span class="warning font-bold">Atención:</span> Un valor elevado indica que las corrientes armónicas están generando un calor excesivo y pérdidas en el núcleo del transformador, requiriendo desclasificación (derating).'
+                        : '<span class="warning font-bold">Atención:</span> Un valor elevado indica que las corrientes armónicas generan calor excesivo y pérdidas en los equipos aguas arriba (transformador, cables y protecciones).') : (hasTrafo
+                        ? 'El transformador no sufre sobrecalentamiento severo por corrientes armónicas de alta frecuencia.'
+                        : 'Los equipos aguas arriba no sufren sobrecalentamiento severo por corrientes armónicas de alta frecuencia.')}`;
                 }
             } else {
                  kFactorText = '<span class="text-gray-500 italic">Dato descartado (Error de transductor / Overflow). Programar auditoría de instrumentación.</span>';
@@ -5453,22 +5591,30 @@ ${dataContext}`;
                      });
 
                      eventFindingsHTML = `
-                        <h4>2.6. Registro de Eventos y Alarmas</h4>
+                        <h4>2.7. Registro de Eventos y Alarmas</h4>
                         <div class="info-box border-red-400 bg-red-50">
                             <p><strong>Hallazgos de Eventos:</strong> Se registraron <strong>${totalEvents} eventos</strong> de calidad de energía y protección configurados en el equipo durante el período analizado.</p>
                             <ul>
                                 ${eventListHTML}
                             </ul>
-                            <p><strong>Impacto:</strong> Las anomalías en estos parámetros ponen en riesgo la continuity de la operación industrial, deterioran aislamientos y pueden llevar a paradas de planta costosas.</p>
+                            <p><strong>Impacto:</strong> ${activeMeasurementMode === 'genset'
+                                ? 'Las anomalías en estos parámetros afectan la continuidad del suministro del grupo y la estabilidad de las cargas alimentadas, pudiendo llevar a paradas de proceso costosas.'
+                                : activeMeasurementMode === 'inverter'
+                                ? 'Las anomalías en estos parámetros afectan la continuidad de la inyección de energía y la disponibilidad de la usina, y pueden derivar en requerimientos o desconexiones por el código de conexión.'
+                                : 'Las anomalías en estos parámetros ponen en riesgo la continuidad de la operación industrial, deterioran aislamientos y pueden llevar a paradas de planta costosas.'}</p>
                         </div>
                      `;
                  } else {
                      eventFindingsHTML = `
-                        <h4>2.6. Registro de Eventos y Alarmas</h4>
+                        <h4>2.7. Registro de Eventos y Alarmas</h4>
                         <div class="info-box border-green-400 bg-green-50">
                             <p class="good font-bold text-lg mb-2">✓ CERO EVENTOS REGISTRADOS</p>
                             <p><strong>Hallazgos de Eventos:</strong> Durante el período analizado, no se registraron eventos críticos ni alarmas en el equipo.</p>
-                            <p><strong>Análisis:</strong> Esto es un excelente indicador de la estabilidad temporal de la red, reflejando ausencia de huecos de tensión (Dips), sobretensiones (Swells) y límites críticos excedidos según los umbrales configurados.</p>
+                            <p><strong>Análisis:</strong> Esto es un excelente indicador de ${activeMeasurementMode === 'genset'
+                                ? 'la estabilidad del suministro del grupo, reflejando ausencia de huecos de tensión (Dips) por escalones de carga, sobretensiones (Swells) por rechazo de carga y límites críticos excedidos según los umbrales configurados.'
+                                : activeMeasurementMode === 'inverter'
+                                ? 'la estabilidad de la operación del inversor y del punto de conexión, reflejando ausencia de huecos de tensión (Dips), sobretensiones (Swells) y de disparos por protección/anti-islanding según los umbrales configurados.'
+                                : 'la estabilidad temporal de la red, reflejando ausencia de huecos de tensión (Dips), sobretensiones (Swells) y límites críticos excedidos según los umbrales configurados.'}</p>
                         </div>
                      `;
                  }
@@ -5537,7 +5683,11 @@ ${dataContext}`;
                       <li><strong>Acciones Inmediatas (Alto ROI):</strong> ${immediateActions.join(' ')}</li>
                       <li><strong>Acciones a Mediano Plazo (Fiabilidad):</strong> ${mediumTermActions.join(' ')}</li>
                     </ul>
-                    <p>Atender estos puntos mitigará riesgos, aumentará la vida útil de sus equipos y optimizará su costo energético general.</p>
+                    <p>${activeMeasurementMode === 'loads'
+                        ? 'Atender estos puntos mitigará riesgos, aumentará la vida útil de sus equipos y optimizará su costo energético general.'
+                        : activeMeasurementMode === 'genset'
+                        ? 'Atender estos puntos mitigará riesgos, aumentará la vida útil del grupo y sus equipos, y optimizará la disponibilidad y el costo de operación de la generación.'
+                        : 'Atender estos puntos mitigará riesgos, maximizará la energía entregada por la instalación renovable y asegurará el cumplimiento del código de conexión.'}</p>
                 `;
             }
 
@@ -5686,6 +5836,21 @@ ${dataContext}`;
                 </div>`;
             }
 
+            // Sección 2.6 (solo modo inversor): inyección y utilización con los KPIs
+            // del panel "Operación del Inversor" de la pestaña Avanzado.
+            let inverterSectionHTML = '';
+            const invK = inverterKPIs(file);
+            if (activeMeasurementMode === 'inverter') {
+                inverterSectionHTML = invK ? `
+                <h4>2.6. Inyección y Utilización del Inversor</h4>
+                <div class="info-box border-blue-400 bg-blue-50">
+                    <p><strong>Utilización media:</strong> <strong>${invK.utilMean.toFixed(0)}%</strong> de la potencia nominal (pico ${invK.utilPeak.toFixed(0)}%). Factor de capacidad: <strong>${invK.cf.toFixed(2)}</strong> (energía entregada / (Pnom · h)). FP medio: <strong>${invK.fpMean.toFixed(3)}</strong>. ${invK.outPct > 0 ? `<span class="warning font-bold">Atención:</span> ${invK.outPct.toFixed(1)}% de las muestras con FP &lt; 0,95 (fuera de la envolvente de inyección del código de conexión).` : '<span class="good font-bold">[✓ DENTRO DE NORMA]</span> Todas las muestras dentro de la envolvente cos φ ≥ 0,95.'}</p>
+                    <p><strong>Impacto:</strong> El factor de capacidad resume cuánto de la capacidad instalada del inversor se aprovecha: un valor bajo indica subutilización de la inversión (revisar dimensionamiento y recurso disponible), mientras que un FP fuera de la envolvente compromete el cumplimiento del código de conexión (IEEE 1547) y puede derivar en requerimientos de la distribuidora.</p>
+                </div>` : `
+                <h4>2.6. Inyección y Utilización del Inversor</h4>
+                <p class="text-gray-500 italic">Cargá la potencia AC nominal (kVA) del inversor en el panel superior para calcular los indicadores de utilización y de cumplimiento de la envolvente de inyección.</p>`;
+            }
+
             return `
                 <div class="info-box text-center">
                     <h1>Informe de Diagnóstico y Asesoramiento Energético</h1>
@@ -5717,6 +5882,8 @@ ${dataContext}`;
                 <h4>2.5. Factores Adicionales de Calidad (Carga no lineal)</h4>
                 <p><strong>Factor K (Sobrecarga armónica):</strong> ${kFactorText}</p>
                 <p><strong>Factor de Cresta (Picos de onda):</strong> ${crestFactorText}</p>
+
+                ${inverterSectionHTML}
 
                 ${eventFindingsHTML}
 
