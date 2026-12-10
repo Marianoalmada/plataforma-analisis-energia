@@ -693,8 +693,9 @@
                         <h3 class="text-2xl font-bold text-indigo-700 mb-2">Generación de Reporte Experto con Inteligencia Artificial</h3>
                         <p class="text-gray-600 mb-6" id="ai-tab-subtitle">Interpreta los datos registrados por el equipo y genera un informe gerencial con recomendaciones de ingeniería industrial.</p>
 
-                        <!-- Configuración IA: SÓLO visible para el administrador -->
-                        <div id="ai-config-section" class="space-y-4 mb-6 bg-gray-50 p-4 rounded-xl border border-gray-200">
+                        <!-- Configuración IA: OCULTA para todos — el motor se configura
+                             como administrador desde el portal (index.html) y se usa vía proxy -->
+                        <div id="ai-config-section" class="hidden space-y-4 mb-6 bg-gray-50 p-4 rounded-xl border border-gray-200">
                             <div>
                                 <label for="ai-provider-select" class="block text-sm font-bold text-gray-700 mb-1">Proveedor de IA</label>
                                 <select id="ai-provider-select" class="form-select w-full"></select>
@@ -719,8 +720,8 @@
                             </div>
                         </div>
 
-                        <!-- Info para usuarios no-admin: motor configurado por el administrador -->
-                        <div id="ai-config-info" class="hidden mb-6 bg-blue-50 border border-blue-200 rounded-xl p-4 text-center">
+                        <!-- Motor IA del portal: configurado por el administrador -->
+                        <div id="ai-config-info" class="mb-6 bg-blue-50 border border-blue-200 rounded-xl p-4 text-center">
                             <p class="text-sm text-blue-800 font-semibold">🔒 Motor IA configurado por el administrador</p>
                             <p class="text-xs text-blue-600 mt-1" id="ai-config-info-model">Cargando modelo...</p>
                         </div>
@@ -3122,8 +3123,8 @@ ${dataContext}`;
                             messages: [
                                 { role: 'system', content: SYSTEM_INSTRUCTION_AI },
                                 { role: 'user', content: prompt }
-                            ],
-                            model: modelSelect.value
+                            ]
+                            // sin "model": el proxy usa el motor configurado por el admin
                         })
                     });
                     if (result.error) throw new Error(result.error);
@@ -6474,23 +6475,16 @@ ${dataContext}`;
         // Tras el login: aplicar la configuración IA compartida del administrador
         // (proveedor + key + modelo) si el usuario no configuró una propia.
         IEAuth.onLogin((auth) => {
-            // OCULTAR configuración IA para usuarios no-admin: el motor lo
-            // configura el administrador desde el portal (index.html).
-            const configSection = document.getElementById('ai-config-section');
-            const configInfo = document.getElementById('ai-config-info');
-            if (auth.isAdmin) {
-                configSection.classList.remove('hidden');
-                configInfo.classList.add('hidden');
+            // Configuración IA OCULTA para todos (incluido el admin): el motor
+            // se configura desde el portal (index.html → Configuración IA) y se
+            // usa vía proxy, igual que en las demás herramientas.
+            document.getElementById('ai-config-section').classList.add('hidden');
+            document.getElementById('ai-config-info').classList.remove('hidden');
+            const modelEl = document.getElementById('ai-config-info-model');
+            if (auth.sharedAIConfig && auth.sharedAIConfig.model) {
+                modelEl.textContent = 'Modelo activo: ' + auth.sharedAIConfig.model;
             } else {
-                configSection.classList.add('hidden');
-                configInfo.classList.remove('hidden');
-                // Mostrar qué modelo está configurado
-                const modelEl = document.getElementById('ai-config-info-model');
-                if (auth.sharedAIConfig && auth.sharedAIConfig.model) {
-                    modelEl.textContent = 'Modelo activo: ' + auth.sharedAIConfig.model;
-                } else {
-                    modelEl.textContent = 'El administrador aún no configuró el motor IA.';
-                }
+                modelEl.textContent = 'El administrador aún no configuró el motor IA.';
             }
 
             const cfg = auth.sharedAIConfig;
